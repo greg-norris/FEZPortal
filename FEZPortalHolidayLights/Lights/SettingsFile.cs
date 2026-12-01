@@ -42,6 +42,12 @@ namespace HolidayLights.Lights {
             else this.lines.Add(line);
         }
 
+        /// <summary>Takes a setting's line out (when there is one).</summary>
+        public void Remove(string name) {
+            var i = this.Find(name);
+            if (i >= 0) this.lines.RemoveAt(i);
+        }
+
         public string ToText() {
             var sb = new StringBuilder();
             foreach (string line in this.lines) sb.Append(line).Append("\r\n");

@@ -95,6 +95,7 @@ namespace HolidayLights.App {
             if (y < Theme.BarHeight) {
                 if (this.PowerTap(x)) this.dirtyParts |= BarPart;
                 else if (x < BackW) this.App.Show(this.App.HolidayMenu);
+                else if (!this.DoneTap(x)) this.ClockTap(x);
                 return;
             }
 

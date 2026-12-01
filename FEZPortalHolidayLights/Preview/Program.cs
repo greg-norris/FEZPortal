@@ -22,6 +22,32 @@ namespace HolidayLights.Preview {
             }
         }
 
+        /// <summary>Stands in for the Portal's network thread: a scan finds three networks, joins are recorded.</summary>
+        class FakeNet : INetHost {
+            readonly NetState net;
+            public string Joined, JoinedPassword;
+            public int Saves;
+            public FakeNet(NetState net) { this.net = net; }
+            public void ScanWifi() {
+                lock (this.net) {
+                    this.net.Scan = new[] { "HomeNet", "Neighbours 5G", "CoffeeShop" };
+                    this.net.Scanning = false;
+                    this.net.Version++;
+                }
+            }
+            public void JoinWifi(string ssid, string password) {
+                this.Joined = ssid;
+                this.JoinedPassword = password;
+                lock (this.net) {
+                    this.net.Wifi = WifiStatus.Connecting;
+                    this.net.WifiSsid = ssid;
+                    this.net.WifiMessage = "Connecting to " + ssid + "...";
+                    this.net.Version++;
+                }
+            }
+            public void SaveWifi() => this.Saves++;
+        }
+
         static string outDir;
         static int failures;
 
@@ -38,6 +64,9 @@ namespace HolidayLights.Preview {
             // The sample file on the SD card copy must match the built-in defaults.
             var sample = File.ReadAllText(Path.Combine(sdDir, LightSettings.FileName)).Replace("\r\n", "\n");
             Check("SdCard lights.txt matches the built-in defaults", sample == LightSettings.DefaultText.Replace("\r\n", "\n"));
+            var wifiSample = File.ReadAllText(Path.Combine(sdDir, WifiConfig.FileName)).Replace("\r\n", "\n");
+            Check("SdCard wifi.txt matches the built-in default", wifiSample == WifiConfig.DefaultText.Replace("\r\n", "\n"));
+            ClockChecks();
 
             var settings = new LightSettings();
             settings.Load(null);
@@ -50,7 +79,18 @@ namespace HolidayLights.Preview {
             var engine = new LightEngine(settings);
             var store = new FakeStore();
             var canvas = new Canvas(Theme.ScreenWidth, Theme.ScreenHeight, fontDir);
-            var app = new LightsApp(settings, engine, store, canvas);
+            // Connected, with the clock set and New York's time zone (UTC-5 in December).
+            var net = new NetState();
+            net.Config.Load("ssid=HomeNet\r\npassword=secret1\r\nssid2=Cabin\r\npassword2=pw\r\n");
+            net.Wifi = WifiStatus.Connected;
+            net.WifiSsid = "HomeNet";
+            net.IpAddress = "192.168.1.42";
+            net.SignalStrength = -58;
+            net.TimeKnown = true;
+            net.TimeZone = "America/New_York";
+            Clock.OffsetSeconds = -5 * 3600;
+            var host = new FakeNet(net);
+            var app = new LightsApp(settings, engine, store, net, host, canvas);
             var t = new DateTime(2026, 12, 24, 23, 0, 0);
 
             // Every main-page effect, a couple of seconds in.
@@ -117,7 +157,7 @@ namespace HolidayLights.Preview {
                   reloaded.Brightness == settings.Brightness && reloaded.Effect == settings.Effect);
 
             // Setup: the test pattern runs while it is open.
-            Tap(app, 360, 15);
+            Tap(app, 275, 15);
             Run(app, engine, ref t, 100);
             Save(canvas, "setup");
             Check("Setup turns the test pattern on", engine.TestPattern);
@@ -153,12 +193,15 @@ namespace HolidayLights.Preview {
             Check("rainbow lights the second strip too", engine.Buffer[10 + 300 * 3] != 0x80 || engine.Buffer[10 + 300 * 3 + 1] != 0x80 || engine.Buffer[10 + 300 * 3 + 2] != 0x80);
 
             // Back down to one strip: LEDs 161-320 are still sent, as off.
-            Tap(app, 360, 15);
+            Tap(app, 275, 15);
             for (var i = 0; i < 5; i++) Tap(app, 246, 178);   // -32
             Tap(app, 30, 15);
             Run(app, engine, ref t, 300);
             Check("back to 160: still sends 320 LEDs, the second strip off", settings.Count == 160 && engine.SendLength == 980 &&
                   engine.Buffer[10 + 200 * 3] == 0x80 && engine.Buffer[10 + 319 * 3 + 2] == 0x80 && engine.Buffer[10 + 100 * 3] != 0x80);
+
+            TimerChecks(app, engine, canvas, settings, store, ref t);
+            WifiChecks(app, engine, canvas, settings, net, host, store, ref t);
 
             Console.WriteLine(failures == 0 ? "All checks passed." : failures + " check(s) FAILED.");
             return failures == 0 ? 0 : 1;
@@ -239,6 +282,387 @@ namespace HolidayLights.Preview {
                 back.Load(copy.ToText());
                 if (back.Effect != i) Check("effect " + LightSettings.EffectNames[i] + " reads back", false);
             }
+        }
+
+        /// <summary>The Timer page (the time in the status bar) and the timer switching the lights.</summary>
+        static void TimerChecks(LightsApp app, LightEngine engine, Canvas canvas, LightSettings settings, FakeStore store, ref DateTime t) {
+            var timers = settings.Timer;
+            Tap(app, 345, 15);
+            Run(app, engine, ref t, 100);
+            Save(canvas, "timer");
+            Check("tapping the time opens the Timer page at timers 1 and 2", app.Current == app.TimerMenu && app.TimerMenu.FirstTimer == 0);
+            var defaults = timers.Length == 8 && timers[0].OnMinute == 17 * 60 && timers[0].OffMinute == 23 * 60 &&
+                           timers[1].OnMinute == 6 * 60 && timers[1].OffMinute == 8 * 60;
+            for (var i = 0; i < timers.Length; i++) {
+                if (timers[i].Enabled || timers[i].OwnLights || timers[i].Weekdays != LightTimer.AllDays || timers[i].DateCount != 0) defaults = false;
+                if (i >= 2 && (timers[i].OnMinute != 17 * 60 || timers[i].OffMinute != 23 * 60)) defaults = false;
+            }
+            Check("8 timers, all off, every day, no lights of their own; 5-11 PM except timer 2 (6-8 AM)", defaults);
+
+            // Layout: pager y 36-64 (< left, > right); switch rows y 69-101 (box on the left, the days to the right);
+            // boxes at x 8, 125, 242, 359 (112 wide): hour buttons on the left, minutes on the right, + at y 156-182,
+            // - at y 186-212; lights buttons at y 244-266 (Use lights on now, then No change).
+            // Timer 1 on at 6:05 PM (hour +, minute + five times), off at 10:55 PM (minute - five times).
+            Tap(app, 8 + 20, 169);
+            Tap(app, 8 + 90, 169);
+            Tap(app, 125 + 90, 199);
+            Check("minute steps are 1 minute: 6:01 PM, and 11:00 PM - 1 is 10:59 PM",
+                  timers[0].OnMinute == 18 * 60 + 1 && timers[0].OffMinute == 22 * 60 + 59);
+            for (var i = 0; i < 4; i++) {
+                Tap(app, 8 + 90, 169);
+                Tap(app, 125 + 90, 199);
+            }
+            Check("the steps set timer 1 to 6:05 PM and 10:55 PM", timers[0].OnMinute == 18 * 60 + 5 && timers[0].OffMinute == 22 * 60 + 55);
+            Tap(app, 40, 85);
+            Check("the left switch turns timer 1 on", timers[0].Enabled && !timers[1].Enabled);
+
+            // Waiting on the main page, so its status bar can be checked after the timer switches.
+            // Off by hand at 6:00 PM in New York (23:00 UTC); a new time, so the timers set what they say for now (off).
+            var effect = settings.Effect;
+            Tap(app, 30, 15);
+            lock (settings) { settings.On = false; settings.Version++; }
+            t = new DateTime(2026, 12, 24, 23, 0, 30);
+            Pass(app, ref t, 60);
+            Check("before the on time the lights stay off", !settings.On);
+            Run(app, engine, ref t, 100);
+            Save(canvas, "main-timer-before");
+            Pass(app, ref t, 5 * 60);
+            Check("at 6:05 PM the timer turns the lights on, with the same effect", settings.On && settings.Effect == effect);
+            Run(app, engine, ref t, 2000);
+            Save(canvas, "main-timer-on");
+            // ON / OFF changed without the page being told: the status bar still follows it.
+            lock (settings) { settings.On = false; settings.Version++; }
+            Run(app, engine, ref t, 200);
+            Save(canvas, "main-off-quietly");
+            lock (settings) { settings.On = true; settings.Version++; }
+            Run(app, engine, ref t, 200);
+            Tap(app, 345, 15);
+            Check("back on the Timer page", app.Current == app.TimerMenu);
+
+            // ON / OFF by hand still works until the next time.
+            Tap(app, 440, 15);
+            Pass(app, ref t, 10 * 60);
+            Check("off by hand stays off after the on time", !settings.On);
+
+            // The clock jumps to 10:50 PM: the lights go to what the timer says (on), then off at 10:55.
+            t = new DateTime(2026, 12, 25, 3, 50, 0);
+            Pass(app, ref t, 10);
+            Check("after the clock jumps, the lights follow the timer (on)", settings.On);
+            Pass(app, ref t, 6 * 60);
+            Check("at 10:55 PM the timer turns the lights off", !settings.On);
+
+            // On by hand, then the internet sets the clock back 3 minutes, over 10:55 again: no second change.
+            Tap(app, 440, 15);
+            t = t.AddMinutes(-3);
+            Pass(app, ref t, 5 * 60);
+            Check("a small step back of the clock doesn't repeat the off", settings.On);
+
+            // Timer 2: on at 5:00 AM (hour - on the third box), off at 8:00 AM.
+            Tap(app, 242 + 20, 199);
+            Tap(app, 280, 85);
+            Check("timer 2 on, from 5:00 AM to 8:00 AM", timers[1].Enabled && timers[1].OnMinute == 5 * 60 && timers[1].OffMinute == 8 * 60);
+            lock (settings) { settings.On = false; settings.Version++; }
+            t = new DateTime(2026, 12, 25, 12, 57, 0);   // 7:57 AM on Friday 25 December in New York
+            Pass(app, ref t, 10);
+            Check("at 7:57 AM timer 2 has the lights on", settings.On);
+            Run(app, engine, ref t, 100);
+            Save(canvas, "timer-on");
+            Pass(app, ref t, 3 * 60);
+            Check("at 8:00 AM timer 2 turns the lights off", !settings.On);
+
+            // Timer 1's days: Monday to Friday, and 24 December.
+            Tap(app, 200, 85);
+            Run(app, engine, ref t, 100);
+            Check("tapping timer 1's days opens its Days page at December 2026",
+                  app.Current == app.DaysMenu && app.DaysMenu.Timer == 0 && app.DaysMenu.Year == 2026 && app.DaysMenu.Month == 12);
+            Tap(app, 436, 51);   // All: clears them
+            Check("All clears the days when they are all ticked", timers[0].Weekdays == 0);
+            for (var d = 1; d <= 5; d++) Tap(app, 8 + d * 56 + 26, 51);
+            Check("Mon to Fri ticked", timers[0].Weekdays == LightTimer.WorkDays);
+            Tap(app, 303, 205);  // 24 December 2026 (a Thursday: row 4, column 5)
+            Check("tapping 24 December picks it", timers[0].Dates[LightTimer.DateIndex(12, 24)] && timers[0].DateCount == 1);
+            Run(app, engine, ref t, 100);
+            Save(canvas, "timer-days");
+            Check("the days read Mon-Fri + Dec 24", timers[0].DaysText() == "Mon-Fri + Dec 24");
+            Tap(app, 450, 84);
+            Check("> shows January 2027", app.DaysMenu.Year == 2027 && app.DaysMenu.Month == 1);
+            Tap(app, 30, 84);
+            Tap(app, 30, 84);
+            Check("< twice shows November 2026", app.DaysMenu.Year == 2026 && app.DaysMenu.Month == 11);
+            Tap(app, 30, 15);
+            Check("back from the Days page returns to the Timer page", app.Current == app.TimerMenu);
+            var sat = LightTimer.DayOf(new DateTime(2026, 12, 26));
+            Check("Mon-Fri + Dec 24: not Saturday 26 Dec 2026, yes Thursday 24 Dec 2026 and Saturday 24 Dec 2033 (by its date)",
+                  !timers[0].RunsOn(sat) && timers[0].RunsOn(LightTimer.DayOf(new DateTime(2026, 12, 24))) &&
+                  timers[0].RunsOn(LightTimer.DayOf(new DateTime(2033, 12, 24))));
+
+            // Timer 3 (page 2): Christmas Day only, 5-11 PM, with Candy cane at 60% as its own lights.
+            Tap(app, 450, 50);
+            Check("> turns to timers 3 and 4", app.TimerMenu.FirstTimer == 2);
+            var candy = Holidays.EffectsOf(Holidays.Christmas)[0];
+            var pickedEffect = settings.Effect;
+            var pickedBrightness = settings.Brightness;
+            var wasOn = settings.On;
+
+            // Pick lights opens the main page for timer 3, with the lights on to see them; back cancels.
+            Tap(app, 79, 255);
+            Check("Pick lights opens the main page for timer 3, lights on", app.Current == app.Main && app.PickingFor == 2 && settings.On);
+            var twinkle = MainButton(LightSettings.Twinkle);
+            Tap(app, twinkle.X, twinkle.Y);
+            Run(app, engine, ref t, 100);
+            Save(canvas, "timer-pick");
+            Tap(app, 30, 15);
+            Check("back cancels: timer 3 unchanged, the lights as they were, the Timers page (still page 2)",
+                  app.Current == app.TimerMenu && app.PickingFor < 0 && !timers[2].OwnLights && settings.Effect == pickedEffect &&
+                  settings.On == wasOn && app.TimerMenu.FirstTimer == 2);
+
+            // Christmas / Candy cane at 60%, then Done on the theme page.
+            Tap(app, 140, 230);   // the card's first line also picks
+            var holidaysButton = MainButton(LightSettings.MainEffects);
+            Tap(app, holidaysButton.X, holidaysButton.Y);
+            var christmasButton = HolidayButton(Holidays.Christmas);
+            Tap(app, christmasButton.X, christmasButton.Y);
+            var candyButton = ThemeButton(0);
+            Tap(app, candyButton.X, candyButton.Y);
+            lock (settings) { settings.Brightness = 60; settings.Version++; }
+            Check("picking shows Candy cane live", app.Current == app.ThemeMenu && settings.Effect == candy && settings.On);
+            Run(app, engine, ref t, 100);
+            Save(canvas, "timer-pick-theme");
+            Tap(app, 275, 15);    // Done
+            Check("Done gives timer 3 Candy cane at 60% and puts the lights back as they were",
+                  app.Current == app.TimerMenu && app.PickingFor < 0 && timers[2].OwnLights && timers[2].Effect == candy && timers[2].Brightness == 60 &&
+                  settings.Effect == pickedEffect && settings.Brightness == pickedBrightness && settings.On == wasOn);
+            Check("Pick lights is lit up once the timer has lights of its own", timers[2].OwnLights);
+
+            // Picking again starts from the timer's own lights; tapping the time cancels too.
+            Tap(app, 79, 255);
+            Check("picking again starts from Candy cane", app.PickingFor == 2 && settings.Effect == candy && settings.Brightness == 60);
+            Tap(app, 345, 15);
+            Check("tapping the time while picking cancels", app.Current == app.TimerMenu && app.PickingFor < 0 &&
+                  settings.Effect == pickedEffect && timers[2].Effect == candy);
+
+            Tap(app, 40, 85);
+            Tap(app, 200, 85);
+            Check("timer 3's Days page", app.Current == app.DaysMenu && app.DaysMenu.Timer == 2);
+            Tap(app, 436, 51);
+            Tap(app, 369, 205);  // 25 December 2026
+            Tap(app, 30, 15);
+            Check("timer 3: no days of the week, just 25 December, and back on page 2",
+                  timers[2].Enabled && timers[2].Weekdays == 0 && timers[2].DaysText() == "Dec 25" && app.TimerMenu.FirstTimer == 2);
+            Run(app, engine, ref t, 100);
+            Save(canvas, "timer-page2");
+
+            // Christmas Day: timer 3 (own lights) beats timer 1 (no change, Mon-Fri) while both are on.
+            t = new DateTime(2026, 12, 25, 21, 59, 0);   // 4:59 PM on Friday 25 December
+            Pass(app, ref t, 10);
+            Check("at 4:59 PM on Christmas Day the lights are off", !settings.On);
+            Pass(app, ref t, 2 * 60);
+            Check("at 5:00 PM timer 3 turns on Candy cane at 60%", settings.On && settings.Effect == candy && settings.Brightness == 60 && settings.PickTimer == 2);
+            Pass(app, ref t, 66 * 60);
+            Check("at 6:05 PM timer 1 starts, but timer 3's own lights stay", settings.On && settings.Effect == candy);
+            Pass(app, ref t, 296 * 60);
+            Check("at 11:00 PM the lights go off, back to the lights picked before", !settings.On && settings.Effect == pickedEffect &&
+                  settings.Brightness == pickedBrightness && settings.PickTimer < 0);
+
+            // What comes next, from 11:30 PM on Christmas Day: timer 2 at 5:00 AM on Saturday.
+            int winner;
+            var now = new DateTime(2026, 12, 25, 23, 30, 0).Ticks / TimeSpan.TicksPerMinute;
+            var next = settings.TimerNext(now, out winner);
+            Check("next after 11:30 PM on 25 Dec is timer 2 at 5:00 AM",
+                  winner == 1 && next == new DateTime(2026, 12, 26, 5, 0, 0).Ticks / TimeSpan.TicksPerMinute);
+
+            // Overlaps, over midnight with days, and going back after a change by hand (on their own settings).
+            var o = new LightSettings();
+            o.Load(null);
+            o.Timer[0].Enabled = o.Timer[1].Enabled = true;                 // timer 1: 5-11 PM, no change
+            o.Timer[1].OnMinute = 18 * 60; o.Timer[1].OffMinute = 19 * 60;  // timer 2: 6-7 PM, its own lights
+            o.Timer[1].OwnLights = true; o.Timer[1].Effect = candy;
+            var dec1 = new DateTime(2026, 12, 1).Ticks / TimeSpan.TicksPerMinute;
+            Check("overlap: timer 1 at 5:30, timer 2 (own lights) at 6:30, timer 1 again at 7:30",
+                  o.TimerWinner(dec1 + 17 * 60 + 30) == 0 && o.TimerWinner(dec1 + 18 * 60 + 30) == 1 && o.TimerWinner(dec1 + 19 * 60 + 30) == 0);
+            o.ApplyTimer(1);
+            Check("timer 2's lights go on", o.On && o.Effect == candy && o.PickTimer == 1);
+            var picked = o.ToText();
+            Check("lights.txt keeps the lights to go back to", picked.IndexOf("timerpick=2,rainbow,") >= 0);
+            var back = new LightSettings();
+            back.Load(picked);
+            back.ApplyTimer(0);
+            Check("after a restart, timer 1 taking over goes back to Rainbow", back.PickTimer < 0 && back.Effect == LightSettings.Rainbow && back.On);
+            o.Effect = LightSettings.Twinkle;   // changed by hand while timer 2's lights were on
+            o.ApplyTimer(-1);
+            Check("a change by hand is kept when the timer ends", o.Effect == LightSettings.Twinkle && !o.On && o.ToText().IndexOf("timerpick") < 0);
+            var night = new LightSettings();
+            night.Timer[0].Enabled = true;
+            night.Timer[0].OnMinute = 22 * 60;
+            night.Timer[0].OffMinute = 2 * 60;
+            night.Timer[0].Weekdays = 1 << 5;   // Fridays
+            var fri = new DateTime(2026, 12, 25).Ticks / TimeSpan.TicksPerMinute;
+            Check("Fridays 10 PM to 2 AM: on Fri 11 PM and Sat 1 AM, off Sat 11 PM and Sun 1 AM",
+                  night.TimerWinner(fri + 23 * 60) == 0 && night.TimerWinner(fri + 25 * 60) == 0 &&
+                  night.TimerWinner(fri + 47 * 60) < 0 && night.TimerWinner(fri + 49 * 60) < 0);
+
+            // lights.txt.
+            var text = settings.ToText();
+            var copy = new LightSettings();
+            copy.Load(text);
+            var same = true;
+            for (var i = 0; i < LightSettings.Timers; i++) {
+                LightTimer a = timers[i], b = copy.Timer[i];
+                if (a.Enabled != b.Enabled || a.OnMinute != b.OnMinute || a.OffMinute != b.OffMinute || a.Weekdays != b.Weekdays ||
+                    a.DateCount != b.DateCount || a.OwnLights != b.OwnLights || (a.OwnLights && (a.Effect != b.Effect || a.Color != b.Color ||
+                    a.Brightness != b.Brightness || a.Speed != b.Speed))) same = false;
+            }
+            Check("all 8 timers save and read back", same && copy.Timer[0].Dates[LightTimer.DateIndex(12, 24)] && copy.Timer[2].Dates[LightTimer.DateIndex(12, 25)]);
+            Check("timer lines in lights.txt", text.IndexOf("timer=yes 18:05-22:55 days=mon,tue,wed,thu,fri dates=12-24 lights=nochange") >= 0 &&
+                  text.IndexOf("timer3=yes 17:00-23:00 days=none dates=12-25 lights=christmas-candycane,") >= 0 && text.IndexOf("timer8=no") >= 0);
+            copy.Load("timer=yes\r\ntimeron=18:05\r\ntimeroff=22:55\r\ntimer2=yes\r\ntimeron2=05:00\r\ntimeroff2=08:00\r\n");
+            var upgraded = copy.ToText();
+            Check("a lights.txt from before the days reads its timers, and is saved in the new form",
+                  copy.Timer[0].Enabled && copy.Timer[0].OnMinute == 18 * 60 + 5 && copy.Timer[1].OnMinute == 5 * 60 &&
+                  copy.Timer[0].Weekdays == LightTimer.AllDays && upgraded.IndexOf("timeron") < 0 &&
+                  upgraded.IndexOf("timer2=yes 05:00-08:00 days=all lights=nochange") >= 0);
+            copy.Load("timer=yes 25:00-7 days=mon,xyz dates=13-01,02-30 lights=nosuch,1,2,3\r\n");
+            Check("bad timer values fall back", copy.Timer[0].Enabled && copy.Timer[0].OnMinute == 17 * 60 && copy.Timer[0].OffMinute == 23 * 60 &&
+                  copy.Timer[0].Weekdays == 1 << 1 && copy.Timer[0].DateCount == 1 && !copy.Timer[0].OwnLights);
+
+            // 24-hour times, then all timers off and back to the main page.
+            lock (settings) { settings.Use24Hour = true; settings.Version++; }
+            Tap(app, 30, 50);
+            Run(app, engine, ref t, 100);
+            Save(canvas, "timer-24h");
+            lock (settings) {
+                settings.Use24Hour = false;
+                for (var i = 0; i < LightSettings.Timers; i++) timers[i].Enabled = false;
+                settings.Version++;
+            }
+            Tap(app, 30, 15);
+            Check("back from the Timer page goes to the main page", app.Current == app.Main);
+
+            t = new DateTime(2026, 12, 24, 23, 10, 0);   // back to 6:10 PM for the Wi-Fi checks
+            Run(app, engine, ref t, 100);
+        }
+
+        /// <summary>Lets time pass for the timer, 10 seconds at a time (without working out frames).</summary>
+        static void Pass(LightsApp app, ref DateTime t, int seconds) {
+            for (var elapsed = 0; elapsed < seconds; elapsed += 10) {
+                t = t.AddSeconds(10);
+                app.Update(t);
+            }
+        }
+
+        /// <summary>The time in the status bar, the Wi-Fi page and its keyboard.</summary>
+        static void WifiChecks(LightsApp app, LightEngine engine, Canvas canvas, LightSettings settings, NetState net, FakeNet host,
+                               FakeStore store, ref DateTime t) {
+            Check("the bar shows local time (23:xx UTC is 6 PM in New York)", app.TimeText().StartsWith("6:") && app.TimeText().EndsWith(" PM"));
+            Console.WriteLine("status bar time: " + app.TimeText());
+
+            // The Wi-Fi icon in the bar opens the Wi-Fi page; the scan fills the list.
+            Tap(app, 388, 15);
+            Run(app, engine, ref t, 100);
+            Save(canvas, "wifi");
+            Check("tapping the Wi-Fi icon opens the Wi-Fi page", app.Current == app.WifiMenu && net.Scan.Length == 3);
+
+            // Rows: HomeNet (connected), Neighbours 5G, CoffeeShop (in range), Cabin (saved, away), Other network...
+            Tap(app, 200, 120 + 1 * 29 + 13);
+            Run(app, engine, ref t, 50);
+            Check("a new network opens the keyboard", !app.WifiMenu.ShowsStrip);
+            Tap(app, 32, 98);     // q
+            Tap(app, 126, 98);    // e
+            Tap(app, 173, 98);    // r
+            Run(app, engine, ref t, 50);
+            Save(canvas, "wifi-password");
+            Tap(app, 420, 74 + 3 * 49 + 22);   // enter ("Join")
+            Run(app, engine, ref t, 100);
+            Check("Join hands the network and password to the network thread", host.Joined == "Neighbours 5G" && host.JoinedPassword == "qer");
+            Check("back to the list after Join", app.WifiMenu.ShowsStrip);
+            Save(canvas, "wifi-connecting");
+
+            // 24-hour clock switch.
+            Tap(app, 300, 257);
+            Run(app, engine, ref t, 100);
+            Check("the 24-hour switch changes the bar's time", settings.Use24Hour && app.TimeText().StartsWith("18:"));
+            Check("the 24-hour clock is saved in lights.txt", settings.ToText().IndexOf("clock=24") >= 0);
+            Save(canvas, "wifi-24h");
+
+            // Auto-join switch: saved through the network thread.
+            var saves = host.Saves;
+            Tap(app, 60, 257);
+            Check("the auto-join switch saves wifi.txt", !net.Config.AutoJoin && host.Saves == saves + 1);
+            Tap(app, 60, 257);
+
+            // Back returns to where the page was opened from; from Setup, the test pattern comes back.
+            Tap(app, 30, 15);
+            Check("back from Wi-Fi returns to the main page", app.Current == app.Main);
+            Run(app, engine, ref t, 100);
+            Save(canvas, "main-24h");
+            Tap(app, 275, 15);                  // Setup
+            Run(app, engine, ref t, 100);
+            Tap(app, 460, 15);                  // the Wi-Fi icon on the Setup page (no ON / OFF there)
+            Check("the Setup page's Wi-Fi icon opens Wi-Fi and stops the test pattern", app.Current == app.WifiMenu && !engine.TestPattern);
+            Tap(app, 30, 15);
+            Check("back returns to Setup with the test pattern", app.Current == app.Setup && engine.TestPattern);
+            Run(app, engine, ref t, 100);
+            Save(canvas, "setup-clock");
+            Tap(app, 30, 15);
+            settings.Use24Hour = false;
+            settings.Version++;
+
+            // Before the clock is set: dashes, and the icon dim.
+            lock (net) {
+                net.TimeKnown = false;
+                net.Wifi = WifiStatus.Off;
+                net.WifiMessage = "No Wi-Fi network set up";
+                net.Version++;
+            }
+            Run(app, engine, ref t, 100);
+            Check("no time yet shows --:--", app.TimeText() == "--:--");
+            Save(canvas, "main-no-wifi");
+
+            // A clock set back by years: saving and the strip picture keep going.
+            Run(app, engine, ref t, 4000);
+            lock (settings) {
+                settings.Brightness = 41;
+                settings.Version++;
+            }
+            Run(app, engine, ref t, 100);
+            var back = t.AddYears(-3);
+            Run(app, engine, ref back, 4000);
+            Check("after the clock jumps back, settings are still saved", store.Saved != null && store.Saved.IndexOf("brightness=41") >= 0);
+        }
+
+        static void ClockChecks() {
+            int s;
+            Check("utcoffset=-5 is -5 h", Clock.ParseOffset("-5", out s) && s == -5 * 3600);
+            Check("utcoffset=5:30 is +5.5 h", Clock.ParseOffset("5:30", out s) && s == 5 * 3600 + 1800);
+            Check("utcoffset=5.5 is +5.5 h", Clock.ParseOffset("5.5", out s) && s == 5 * 3600 + 1800);
+            Check("utcoffset=+5:45 is +5.75 h", Clock.ParseOffset("+5:45", out s) && s == 5 * 3600 + 2700);
+            Check("utcoffset=-3.75", Clock.ParseOffset("-3.75", out s) && s == -(3 * 3600 + 2700));
+            Check("utcoffset=auto is not a fixed offset", !Clock.ParseOffset("auto", out s) && !Clock.ParseOffset("", out s));
+            var settings = new LightSettings();
+            settings.Load("utcoffset=-8\r\nclock=24\r\n");
+            Check("lights.txt utcoffset and clock read", !settings.OffsetAuto && settings.FixedOffsetSeconds == -8 * 3600 && settings.Use24Hour);
+            settings.Load(null);
+            Check("defaults: auto time zone, 12-hour clock", settings.OffsetAuto && !settings.Use24Hour);
+            var t = new DateTime(2026, 12, 1, 0, 7, 0);
+            Check("12:07 AM / 00:07", Clock.ShortTime(t, false) == "12:07 AM" && Clock.ShortTime(t, true) == "00:07");
+            Check("1:30 PM", Clock.ShortTime(new DateTime(2026, 12, 1, 13, 30, 0), false) == "1:30 PM");
+
+            var w = new WifiConfig();
+            w.Load(WifiConfig.DefaultText);
+            Check("default wifi.txt has no networks", w.Networks.Count == 0 && w.AutoJoin);
+            w.Remember("A", "1");
+            w.Remember("B", "2");
+            w.Remember("A", "3");
+            var copy = new WifiConfig();
+            copy.Load(w.ToText());
+            Check("wifi.txt: most recent first, a re-joined network moves up", copy.Networks.Count == 2 &&
+                  ((WifiNetwork)copy.Networks[0]).Ssid == "A" && ((WifiNetwork)copy.Networks[0]).Password == "3" &&
+                  ((WifiNetwork)copy.Networks[1]).Ssid == "B");
+            copy.Forget("A");
+            copy.AutoJoin = false;
+            var again = new WifiConfig();
+            again.Load(copy.ToText());
+            Check("wifi.txt: forget and autojoin=no read back", again.Networks.Count == 1 && !again.AutoJoin);
         }
 
         static int IndexOfName(string[] names, string name) {

@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Threading;
 using GHIElectronics.TinyCLR.Devices.Display;
 using GHIElectronics.TinyCLR.Devices.Gpio;
+using GHIElectronics.TinyCLR.Native;
 using GHIElectronics.TinyCLR.Pins;
 using HolidayLights.App;
 using HolidayLights.Device;
@@ -14,7 +15,7 @@ namespace HolidayLights {
     /// <summary>
     /// Holiday Lights: drives an LPD8806 RGB LED strip (GE32RGB8806A, 160 LEDs) on SPI2 from the
     /// FEZ Portal's touch screen. A light thread sends ~40 frames a second to the strip; the main
-    /// thread runs the UI.
+    /// thread runs the UI; a network thread joins Wi-Fi and keeps the clock in the status bar right.
     /// </summary>
     class Program {
         /// <summary>
@@ -51,6 +52,11 @@ namespace HolidayLights {
             if (text == null && storage.Present) storage.WriteText(LightSettings.FileName, LightSettings.DefaultText);
             settings.Load(text);
 
+            // Wi-Fi and the clock: the time from the RTC now, from the internet once Wi-Fi is up.
+            var net = new NetState();
+            var netService = new NetService(net, storage, settings);
+            netService.Load();
+
             var engine = new LightEngine(settings);
             LedStrip strip = null;
             try {
@@ -63,7 +69,8 @@ namespace HolidayLights {
             lights.Priority = ThreadPriority.BelowNormal;
             lights.Start();
 
-            var app = new LightsApp(settings, engine, new SdStore(storage), canvas);
+            var app = new LightsApp(settings, engine, new SdStore(storage), net, netService, canvas);
+            netService.Start();
 
             TouchInput touch = null;
             try {
@@ -107,10 +114,13 @@ namespace HolidayLights {
                 if (work > 0) workTicks += work;
                 var ms = (int)(work / TimeSpan.TicksPerMillisecond);
 
-                // How busy the light thread is, for the Output window when debugging.
-                if (end >= nextLog) {
+                // How busy the light thread is, for the Output window when debugging (and again soon
+                // after the clock is set back).
+                if (end >= nextLog || end < nextLog.AddSeconds(-20)) {
+                    // Free managed memory too: it should hold steady (it falling over hours means a leak).
                     Debug.WriteLine("Lights: " + frames / 10 + " frames/s, " +
-                                    (frames > 0 ? workTicks / frames / TimeSpan.TicksPerMillisecond : 0) + " ms each");
+                                    (frames > 0 ? workTicks / frames / TimeSpan.TicksPerMillisecond : 0) + " ms each, " +
+                                    Memory.ManagedMemory.FreeBytes / 1024 + " KB free");
                     frames = 0;
                     workTicks = 0;
                     nextLog = end.AddSeconds(10);

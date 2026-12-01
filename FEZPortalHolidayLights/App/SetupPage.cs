@@ -24,21 +24,13 @@ namespace HolidayLights.App {
             lock (this.Settings) this.App.Engine.TestPattern = true;
         }
 
-        void Close() {
-            lock (this.Settings) this.App.Engine.TestPattern = false;
-            this.App.Show(this.App.Main);
-        }
+        void Close() => this.App.Show(this.App.Main);   // turns the test pattern off
 
         // -- Drawing -----------------------------------------------------------------
 
         public override void Draw(Canvas c) {
             var s = this.Settings;
-            c.FillRect(Theme.PanelDark, 0, 0, Theme.ScreenWidth, Theme.BarHeight);
-            // Back arrow and title.
-            c.ThickLine(Theme.Accent, 18, 8, 11, 15, 3);
-            c.ThickLine(Theme.Accent, 11, 15, 18, 22, 3);
-            c.DrawText("Setup", UiFont.Large, Theme.White, 28, 6);
-            c.DrawTextRight("Strip on SPI2 (PI1 clock, PI3 data)", UiFont.Small, Theme.TextMuted, Theme.ScreenWidth - 10, 9);
+            this.DrawSetupBar(c);
 
             // Colour order.
             c.FillRoundRect(Theme.PanelDark, CardX, OrderY, CardW, OrderH, Theme.Radius);
@@ -69,6 +61,14 @@ namespace HolidayLights.App {
             this.DrawNow(c);
         }
 
+        /// <summary>Back arrow, title and wiring; the time and Wi-Fi at the right (no ON / OFF here).</summary>
+        void DrawSetupBar(Canvas c) {
+            c.FillRect(Theme.PanelDark, 0, 0, Theme.ScreenWidth, Theme.BarHeight);
+            var x = DrawTitle(c, "Setup", true);
+            c.DrawText("Strip on SPI2: PI1 clock, PI3 data", UiFont.Small, Theme.TextMuted, x + c.MeasureText("Setup", UiFont.Large) + 12, 9);
+            this.DrawClock(c, Theme.ScreenWidth - 10);
+        }
+
         static void Step(Canvas c, int x, int y, string label) => Button(c, x, y, StepW, StepH, label, false, UiFont.Medium);
 
         static int OrderX(int i) => CardX + 10 + i * (OrderButtonW + OrderGap) + 3;
@@ -89,6 +89,10 @@ namespace HolidayLights.App {
         }
 
         public override void Frame(Canvas c) {
+            if (this.ClockOutOfDate()) {
+                this.DrawSetupBar(c);
+                c.Flush(0, 0, Theme.ScreenWidth, Theme.BarHeight);
+            }
             int milliamps;
             lock (this.App.Engine) milliamps = this.App.Engine.Milliamps;
             if ((milliamps + 5) / 10 == (this.drawnMilliamps + 5) / 10) return;
@@ -102,6 +106,7 @@ namespace HolidayLights.App {
             var s = this.Settings;
             if (y < Theme.BarHeight) {
                 if (x < 120) this.Close();
+                else this.ClockTap(x);
                 return;
             }
             if (y >= OrderButtonsY - 4 && y < OrderButtonsY + OrderButtonH + 4) {

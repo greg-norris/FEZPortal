@@ -38,6 +38,7 @@ namespace HolidayLights.App {
             if (y < Theme.BarHeight) {
                 if (this.PowerTap(x)) this.App.Invalidate();
                 else if (x < BackW) this.App.Show(this.App.Main);
+                else if (!this.DoneTap(x)) this.ClockTap(x);
                 return;
             }
             for (var h = 0; h < Holidays.Names.Length; h++) {

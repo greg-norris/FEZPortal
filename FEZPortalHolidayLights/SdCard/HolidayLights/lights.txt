@@ -19,3 +19,18 @@ color=0
 # 0 to 100
 brightness=40
 speed=50
+
+# The clock at the top of the screen (set from the internet over Wi-Fi; see wifi.txt).
+# 12 or 24 hour clock (also on the Wi-Fi page).
+clock=12
+# Time zone: auto uses the time zone of your internet address (with daylight saving time).
+# Or give a fixed offset from UTC in hours, for example utcoffset=-5 or utcoffset=5:30
+utcoffset=auto
+
+# Timers (also on the Timer page: tap the time at the top): timer= and timer2= up to timer8=.
+# yes or no, then the on and off times (24-hour), days=all, none or e.g. mon,tue,wed,
+# dates=12-24,12-25 (month-day, every year; it runs on those dates as well as on its days), and
+# lights=nochange (it turns on whatever is picked) or effect,color,brightness,speed such as
+# lights=christmas-candycane,0,60,50.
+timer=no 17:00-23:00 days=all lights=nochange
+timer2=no 06:00-08:00 days=all lights=nochange

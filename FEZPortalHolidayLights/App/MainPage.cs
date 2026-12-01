@@ -6,11 +6,13 @@ namespace HolidayLights.App {
     /// <summary>
     /// The control page: effect buttons (the last one opens the Holidays page), a colour bar with warm
     /// and cool white, and brightness and speed sliders. On/off and Setup are in the status bar.
+    /// While a timer's lights are being picked (from the Timers page), the bar has a back arrow (cancel)
+    /// and Done instead of Setup.
     /// Sliders and the colour bar follow a finger; each part redraws on its own so dragging stays smooth.
     /// </summary>
     public class MainPage : Page {
-        // Setup, left of ON / OFF in the status bar.
-        const int SetupX = 334, SetupW = 64;
+        // Setup, in the status bar left of the time (which is left of the Wi-Fi icon and ON / OFF).
+        const int SetupX = 250, SetupW = 50;
 
         // Effect buttons: 4 x 2, the main effects and then Holidays.
         const int Cols = 4, EffectsY = 54, EffectW = 113, EffectH = 44, EffectGap = 6, EffectsX = 5;
@@ -73,6 +75,11 @@ namespace HolidayLights.App {
         }
 
         void DrawBar(Canvas c) {
+            // Picking a timer's lights: back cancels, Done (drawn by the bar) keeps them.
+            if (this.App.PickingFor >= 0) {
+                this.DrawBar(c, "Pick lights", true);
+                return;
+            }
             this.DrawBar(c, "Holiday Lights", false);
             BarButton(c, SetupX, SetupW, "Setup", Theme.PanelLight, Theme.White);
         }
@@ -134,8 +141,15 @@ namespace HolidayLights.App {
                 if (this.PowerTap(x)) {
                     this.dirtyParts |= BarPart;
                 }
-                else if (x >= SetupX - 6 && x < SetupX + SetupW + 4) {
+                else if (this.App.PickingFor >= 0) {
+                    if (x < BackW - 30) this.App.FinishPicking(false);
+                    else if (!this.DoneTap(x)) this.ClockTap(x);
+                }
+                else if (x >= SetupX - 6 && x < SetupX + SetupW + 3) {
                     this.App.Show(this.App.Setup);
+                }
+                else {
+                    this.ClockTap(x);
                 }
                 return;
             }

@@ -33,3 +33,16 @@ d:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\GHIElectronics.TinyCLR.IO.xm
 d:\Repos\FEZPortal\FEZPortalHolidayLights\obj\Debug\FEZPorta.03944079.Up2Date
 d:\Repos\FEZPortal\FEZPortalHolidayLights\obj\Debug\FEZPortalHolidayLights.exe
 d:\Repos\FEZPortal\FEZPortalHolidayLights\obj\Debug\FEZPortalHolidayLights.pdb
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Network.dll
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Rtc.dll
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Drivers.Microchip.Winc15x0.dll
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Networking.dll
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Networking.Http.dll
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Rtc.xml
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Network.xml
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Networking.xml
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Networking.Http.xml
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Uart.dll
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\System.IO.Ports.dll
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Uart.xml
+D:\Repos\FEZPortal\FEZPortalHolidayLights\bin\Debug\System.IO.Ports.xml

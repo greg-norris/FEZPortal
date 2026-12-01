@@ -68,9 +68,70 @@ strips as well (from the same supply), or the far end goes dim and orange at hig
 - Settings are saved to `HolidayLights\lights.txt` on the SD card a couple of seconds after a change, and
   come back at power-up. The file can be edited on a PC (`count=` changes the number of LEDs).
 
+## Wi-Fi and the clock
+
+The time is at the top right of every page, next to a Wi-Fi icon (like PortalDesktop). The Portal joins
+Wi-Fi with its built-in ATWINC1510 module (SPI3, separate from the strip's SPI2), sets its clock from an
+internet time server (`pool.ntp.org`, every 6 hours) and finds the time zone, with daylight saving time,
+from its internet address (ip-api.com). The battery-backed RTC keeps the time between power-ups, so the
+clock is right before Wi-Fi is up. Until the clock has been set once, it shows `--:--`.
+
+- **Tap the time** to open the Timers page (below).
+- **Tap the Wi-Fi icon** to open the Wi-Fi page: tap a network to join it (a keyboard comes up
+  for its password), **Scan** looks again, **Forget** (tap twice) removes a saved network, and
+  **Other network...** joins a hidden one. The switches at the bottom are auto-join (join whichever saved
+  network is in range) and the **24-hour clock**; the time zone in use is shown next to them.
+- Networks that worked are saved in `HolidayLights\wifi.txt` (most recent first, same format as
+  PortalDesktop's `Portal\wifi.txt`). The first time, if the card has no `HolidayLights\wifi.txt` but
+  has PortalDesktop's, its networks are copied, so a card set up for PortalDesktop joins straight away.
+  You can also type `ssid=` and `password=` into `wifi.txt` on a PC.
+- In `lights.txt`: `clock=12` or `24`, and `utcoffset=auto` or a fixed offset in hours such as
+  `utcoffset=-5` or `utcoffset=5:30`. The last time zone looked up is kept in `HolidayLights\timezone.txt`.
+- The lights don't need Wi-Fi: without it they work as before, and the clock runs from the RTC.
+
+## Timers
+
+Tap the time at the top of any page to open the Timers page. There are 8 timers, two to a page (the
+**<** and **>** arrows turn the pages); the status bar says what they do next. For each timer:
+
+- Tick its box to use it.
+- Set its **Lights on** and **Lights off** times: under each time, the buttons left of the `:` change the
+  hour and the ones right of it the minutes, + on top and - underneath. An off time can be after midnight
+  (the period belongs to the day it starts on).
+- **Days** (`every day` at the right of its box) opens a calendar page: tick days of the week (**All**
+  ticks or clears them all) and/or tap dates on the month calendar (**<** / **>** change the month).
+  Dates come back every year, so 24 December works again next Christmas Eve. The timer runs on its
+  ticked days and on its picked dates. Picked dates are yellow, days it runs anyway (by day of the week)
+  blue, and today is outlined.
+- **Lights**: **No change** (the default) just turns the lights on with whatever is picked at that moment.
+  **Pick lights** (or a tap anywhere else on the lights card) opens the main page to choose the timer's
+  own lights: an effect and colour, or a holiday theme (Holidays), with brightness and speed, shown live
+  on the strip. The status bar says which timer it is for; **Done** (in the status bar, also on the
+  Holidays and theme pages) keeps them for the timer, and the back arrow on the main page (or tapping the
+  time) cancels. Either way the lights then go back to how they were, and the timers wait while you pick.
+  When a timer with its own lights ends, the lights go back to what was picked before, unless they were
+  changed by hand in the meantime.
+
+How they work together:
+
+- The timers only change things at their on and off times. In between, ON / OFF and the lights work by
+  hand as usual.
+- When periods overlap, the lights stay on until all of them have ended. A timer with its own lights
+  beats one without (a Christmas Day timer with Candy cane keeps Candy cane even if an every-day timer
+  starts during it); otherwise the period that started last decides.
+- At power-up (or when the clock jumps, e.g. to a new time zone) the lights are set to what the timers
+  say for that moment, so a power cut over an on or off time doesn't miss it.
+- They need the clock: until the time is known (`--:--`), the timers wait.
+- In `lights.txt`, one line per timer, `timer=` and `timer2=` up to `timer8=`, for example
+  `timer3=yes 17:00-23:00 days=none dates=12-25 lights=christmas-candycane,0,60,50`: yes or no, the
+  times (24-hour), `days=all`, `none` or e.g. `mon,tue,wed`, optional `dates=` (month-day), and
+  `lights=nochange` or effect,colour,brightness,speed. A lights.txt from before (with `timeron=` lines)
+  is still read, and saved in the new form.
+
 ## Preview on the PC
 
 `powershell -NoProfile -ExecutionPolicy Bypass -File FEZPortalHolidayLights\Preview\preview.ps1`
 
-Renders every page to `Preview\bin\*.png` and checks the bytes sent to the strip, the power limit and
-settings saving.
+Renders every page (the Wi-Fi page and its keyboard, the Timers page and the calendar too) to `Preview\bin\*.png` and
+checks the bytes sent to the strip, the power limit, settings saving, the clock, the timer and the Wi-Fi
+page's taps.

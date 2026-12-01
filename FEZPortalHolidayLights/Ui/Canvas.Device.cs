@@ -5,8 +5,8 @@ namespace HolidayLights.Ui {
     public partial class Canvas {
         readonly Graphics screen;
         readonly Font[] fonts;
-        SolidBrush brush;
-        Color brushColor;
+        readonly SolidBrush brush = new SolidBrush(Color.Black);
+        Color brushColor = Color.Black;
 
         public Canvas(Graphics screen) {
             this.screen = screen;
@@ -49,10 +49,13 @@ namespace HolidayLights.Ui {
             if (w > 0 && h > 0) this.screen.Flush(x, y, w, h);
         }
 
-        // Shapes call FillRect thousands of times with the same colour; reuse the brush.
+        // One brush for everything, recoloured as needed. A new SolidBrush per colour must not be made:
+        // TinyCLR's Brush has a finalizer, and the picture of the strip alone changes colour ~1,300 times
+        // a second, so the finalizer queue and GC work grew the longer the app ran and touch fell
+        // further and further behind (only a restart cleared it).
         SolidBrush BrushFor(Color color) {
-            if (this.brush == null || this.brushColor != color) {
-                this.brush = new SolidBrush(color);
+            if (this.brushColor != color) {
+                this.brush.Color = color;
                 this.brushColor = color;
             }
             return this.brush;
