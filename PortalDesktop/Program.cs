@@ -16,7 +16,7 @@ namespace PortalDesktop {
         /// Shows the screen upside down (rotated 180°), for a Portal mounted the other way up.
         /// Touch is flipped to match. Set to false for the normal orientation.
         /// </summary>
-        const bool UpsideDown = true;
+        const bool UpsideDown = false;
 
         static void Main() {
             var canvas = new Canvas(Graphics.FromHdc(StartDisplay()));

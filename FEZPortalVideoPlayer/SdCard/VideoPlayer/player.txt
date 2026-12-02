@@ -1,0 +1,10 @@
+# FEZPortalVideoPlayer settings (optional: copy the VideoPlayer folder to the root of the SD card).
+# Anything left empty uses the value in Program.cs.
+# The PC running Server\run_server.cmd; it prints its address when it starts.
+server=
+port=5000
+# SPI clock to the Wi-Fi module in MHz (24 measured fastest; the other Portal apps use 4).
+spimhz=
+# Wi-Fi network.
+ssid=
+password=

@@ -1,0 +1,9 @@
+# FEZPortalVideoBench settings (copy the VideoBench folder to the root of the SD card).
+# The PC running Server\bench_server.py; it prints this address when it starts.
+server=
+port=5000
+# SPI clock to the Wi-Fi module in MHz. The other Portal apps use 4. Try 12, then 24.
+spimhz=4
+# Wi-Fi: leave empty to use HolidayLights\wifi.txt or Portal\wifi.txt from the card.
+ssid=
+password=
