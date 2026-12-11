@@ -2,6 +2,7 @@ D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\FEZDuinoHolidayLights.exe
 D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\FEZDuinoHolidayLights.pdb
 D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Gpio.dll
 D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Network.dll
+D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.SecureStorage.dll
 D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Spi.dll
 D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Uart.dll
 D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Native.dll
@@ -13,6 +14,7 @@ D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\System.Device.Spi.dll
 D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\System.IO.Ports.dll
 D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Gpio.xml
 D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Network.xml
+D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.SecureStorage.xml
 D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Spi.xml
 D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Devices.Uart.xml
 D:\Repos\FEZPortal\FEZDuinoHolidayLights\bin\Debug\GHIElectronics.TinyCLR.Native.xml

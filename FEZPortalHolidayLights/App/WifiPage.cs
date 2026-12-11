@@ -1,3 +1,4 @@
+using HolidayLights.Lights;
 using HolidayLights.Ui;
 
 namespace HolidayLights.App {
@@ -6,6 +7,8 @@ namespace HolidayLights.App {
     /// current connection, networks in range and saved ones (tap to join, Forget to remove), "Other
     /// network..." for hidden networks, and the auto-join and 24-hour clock switches. Passwords are
     /// typed on the on-screen keyboard, which covers the picture of the strip while it is up.
+    /// A FEZ Duino's hotspot ("HolidayLights-...") shows "Set up": tapping it gives that Duino the home
+    /// network, with no password to type.
     /// </summary>
     public class WifiPage : Page {
         const int ListMode = 0, NameMode = 1, PasswordMode = 2;
@@ -102,8 +105,9 @@ namespace HolidayLights.App {
             string title, detail;
             if (s.Wifi == WifiStatus.Connected) {
                 title = s.WifiSsid;
-                // On the FEZ Duino's hotspot the link matters more than the signal.
-                detail = s.DuinoLinked ? "FEZ Duino linked - its strip about " + Amps(s.DuinoMilliamps) : "Connected";
+                // With FEZ Duinos the link matters more than the signal.
+                detail = s.DuinoCount == 1 ? "FEZ Duino linked - its strip about " + Amps(s.DuinoMilliamps) :
+                    s.DuinoCount > 1 ? s.DuinoCount + " FEZ Duinos linked - about " + Amps(s.DuinoMilliamps) : "Connected";
                 if (s.IpAddress.Length > 0) detail += " - " + s.IpAddress;
                 if (s.SignalStrength != 0) detail += " - " + SignalWord(s.SignalStrength) + " signal";
             }
@@ -111,6 +115,7 @@ namespace HolidayLights.App {
                 title = s.WifiMessage;
                 detail = s.Wifi == WifiStatus.Connecting ? "This takes up to 30 seconds" : "Pick a network below";
             }
+            if (s.SetupMessage.Length > 0) detail = s.SetupMessage;   // how setting up a Duino went
             c.DrawText(c.Ellipsize(title, UiFont.Large, room), UiFont.Large, Theme.White, textX, StatusY + 5);
             c.DrawText(c.Ellipsize(detail, UiFont.Tiny, room), UiFont.Tiny, Theme.TextMuted, textX, StatusY + 26);
 
@@ -174,6 +179,7 @@ namespace HolidayLights.App {
             else if (kind == SavedInRange) tag = "Saved";
             else if (kind == SavedAway && s.Scan.Length == 0) tag = "Saved";   // nothing scanned yet
             else if (kind == SavedAway) { tag = "Not in range"; tagColor = Theme.TextDim; }
+            else if (kind == InRange && LightLink.IsDuinoHotspot(name)) { tag = "Set up"; tagColor = Theme.Accent; }
             else Forward(c, right - 6, y + RowH / 2);
 
             if (tag != null) {
@@ -363,7 +369,9 @@ namespace HolidayLights.App {
                     if (network != null) host.JoinWifi(name, network.Password);
                     break;
                 case InRange:
-                    this.AskPassword(name);
+                    // A Duino's hotspot needs no password: the Portal knows it.
+                    if (LightLink.IsDuinoHotspot(name)) host.SetUpDuino(name);
+                    else this.AskPassword(name);
                     break;
                 case Other:
                     this.mode = NameMode;

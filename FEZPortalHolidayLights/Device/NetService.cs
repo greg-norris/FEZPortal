@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using HolidayLights.App;
@@ -12,6 +13,7 @@ namespace HolidayLights.Device {
     /// Wi-Fi network, sets the clock from an internet time server, and looks up the time zone from the
     /// internet address. Results go into <see cref="NetState"/> for the status bar and Wi-Fi page.
     /// It mostly waits (on Wi-Fi joins, DNS and the time server), so it costs the lights little CPU.
+    /// It also sets up FEZ Duinos: joins a Duino's hotspot, hands it the home network and comes back.
     /// </summary>
     public class NetService : INetHost {
         const int TimeSyncHours = 6;
@@ -30,6 +32,10 @@ namespace HolidayLights.Device {
 
         volatile bool scanRequested;
         volatile WifiNetwork joinRequested;     // a network picked on the Wi-Fi page
+        volatile string setupRequested;         // a Duino's hotspot picked on the Wi-Fi page
+        string stayHotspot;                     // with no home network: the Duino hotspot to stay on
+        DateTime setupShownUntil;
+        int setupSeq;
         DateTime nextTime, nextZone, nextSignal;
         int autoJoinIndex;                      // round robin over saved networks when scanning fails
 
@@ -97,6 +103,8 @@ namespace HolidayLights.Device {
 
         public void JoinWifi(string ssid, string password) => this.joinRequested = new WifiNetwork(ssid, password);
 
+        public void SetUpDuino(string hotspot) => this.setupRequested = hotspot;
+
         public void SaveWifi() {
             string text;
             lock (this.net) text = this.net.Config.ToText();
@@ -109,11 +117,18 @@ namespace HolidayLights.Device {
             while (true) {
                 try {
                     // Requests from the Wi-Fi page come first.
+                    this.ExpireSetupMessage();
                     var join = this.joinRequested;
                     if (join != null) {
                         this.joinRequested = null;
                         if (this.Join(join, true)) continue;
                         this.Wait(5000);   // leave "Can't join ..." up for a moment before falling back
+                        continue;
+                    }
+                    var duino = this.setupRequested;
+                    if (duino != null) {
+                        this.setupRequested = null;
+                        this.SetUp(duino);
                         continue;
                     }
                     if (this.scanRequested) {
@@ -137,7 +152,9 @@ namespace HolidayLights.Device {
 
         /// <summary>Sleeps, but wakes early for a request from the Wi-Fi page.</summary>
         void Wait(int ms) {
-            for (var waited = 0; waited < ms && this.joinRequested == null && !this.scanRequested; waited += 100) Thread.Sleep(100);
+            for (var waited = 0; waited < ms && this.joinRequested == null && this.setupRequested == null && !this.scanRequested; waited += 100) {
+                Thread.Sleep(100);
+            }
         }
 
         /// <summary>Does the most urgent piece of work, one request at most.</summary>
@@ -172,6 +189,9 @@ namespace HolidayLights.Device {
                 autoJoin = this.net.Config.AutoJoin;
             }
             if (saved.Count == 0) {
+                // No home network: back to the Duino hotspot the Portal was linked to, if any.
+                var hotspot = this.stayHotspot;
+                if (hotspot != null) return this.wifi.Connect(hotspot, LightLink.HotspotPassword);
                 this.SetStatus(WifiStatus.Off, "No Wi-Fi network set up");
                 return false;
             }
@@ -199,6 +219,7 @@ namespace HolidayLights.Device {
         /// <summary>Joins a network and moves it to the top of the saved list.</summary>
         bool Join(WifiNetwork network, bool requested) {
             if (!this.wifi.Connect(network.Ssid, network.Password)) return false;
+            this.stayHotspot = null;
 
             string text = null;
             lock (this.net) {
@@ -248,6 +269,105 @@ namespace HolidayLights.Device {
             lock (this.net) {
                 this.net.Wifi = status;
                 this.net.WifiMessage = message;
+                this.net.Version++;
+            }
+        }
+
+        // -- Setting up a FEZ Duino -------------------------------------------------------
+
+        const int SetupSendMs = 500, SetupWaitMs = 10000;
+
+        /// <summary>
+        /// Joins a Duino's hotspot and gives it the home network (the first saved one), then goes back
+        /// to the home network. With no home network saved it stays on the hotspot: that one Duino
+        /// then gets the lights directly.
+        /// </summary>
+        void SetUp(string hotspot) {
+            WifiNetwork home;
+            lock (this.net) home = this.net.Config.Home;
+
+            if (home == null) {
+                this.stayHotspot = hotspot;
+                this.ShowSetup(this.wifi.Connect(hotspot, LightLink.HotspotPassword)
+                    ? "Linked to this Duino only (no home Wi-Fi saved)"
+                    : "Can't join " + hotspot);
+                return;
+            }
+
+            var packet = LightLink.EncodeWifi(++this.setupSeq, home.Ssid, home.Password);
+            if (packet == null) {
+                this.ShowSetup("The name or password of " + home.Ssid + " is too long for a Duino");
+                return;
+            }
+
+            string result;
+            var name = LightLink.DuinoName(hotspot);
+            this.ShowSetup("Setting up " + name + "...");
+            if (!this.wifi.Connect(hotspot, LightLink.HotspotPassword)) {
+                result = "Can't join " + name + "'s hotspot";
+            }
+            else {
+                this.ShowSetup("Giving " + name + " " + home.Ssid + "...");
+                result = this.Hand(packet, this.setupSeq)
+                    ? name + " joins " + home.Ssid + " in about 30 s"
+                    : name + " didn't answer";
+            }
+            this.ShowSetup(result);
+            Debug.WriteLine("Duino setup: " + result);
+
+            // Back to the home network (if this fails, auto-join keeps trying as usual).
+            this.Join(home, false);
+        }
+
+        /// <summary>Sends the "wifi" packet to the Duino until it answers (true) or about 10 seconds pass.</summary>
+        bool Hand(string packet, int seq) {
+            var bytes = LightLink.Bytes(packet);
+            var reply = new byte[64];
+            var duino = new IPEndPoint(IPAddress.Parse(LightLink.DuinoAddress), LightLink.Port);
+            Socket socket = null;
+            try {
+                socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                socket.Bind(new IPEndPoint(IPAddress.Any, LightLink.SetupPort));
+                for (var waited = 0; waited < SetupWaitMs; waited += SetupSendMs) {
+                    socket.SendTo(bytes, 0, bytes.Length, SocketFlags.None, duino);
+                    for (var i = 0; i < SetupSendMs / 50; i++) {
+                        Thread.Sleep(50);
+                        while (socket.Available > 0) {
+                            EndPoint from = new IPEndPoint(IPAddress.Any, 0);
+                            var n = socket.ReceiveFrom(reply, 0, reply.Length, SocketFlags.None, ref from);
+                            int ackSeq;
+                            string id;
+                            if (n > 0 && LightLink.DecodeWifiAck(LightLink.Text(reply, n), out ackSeq, out id) && ackSeq == seq) return true;
+                        }
+                    }
+                }
+                return false;
+            }
+            catch (Exception ex) {
+                Debug.WriteLine("Duino setup: " + ex.Message);
+                return false;
+            }
+            finally {
+                if (socket != null) {
+                    try { socket.Close(); } catch { }
+                }
+            }
+        }
+
+        void ShowSetup(string message) {
+            this.setupShownUntil = DateTime.UtcNow.AddSeconds(60);
+            lock (this.net) {
+                this.net.SetupMessage = message;
+                this.net.Version++;
+            }
+        }
+
+        void ExpireSetupMessage() {
+            var now = DateTime.UtcNow;
+            if (now < this.setupShownUntil && now >= this.setupShownUntil.AddSeconds(-61)) return;
+            lock (this.net) {
+                if (this.net.SetupMessage.Length == 0) return;
+                this.net.SetupMessage = "";
                 this.net.Version++;
             }
         }

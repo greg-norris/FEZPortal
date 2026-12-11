@@ -16,6 +16,12 @@ namespace HolidayLights.App {
 
         /// <summary>Writes wifi.txt after the saved list or auto-join changed on the Wi-Fi page.</summary>
         void SaveWifi();
+
+        /// <summary>
+        /// A FEZ Duino's hotspot was tapped: join it, give that Duino the home network (the first saved
+        /// one) and come back. With no home network saved, stay on the hotspot, linked to that Duino.
+        /// </summary>
+        void SetUpDuino(string hotspot);
     }
 
     /// <summary>
@@ -39,9 +45,14 @@ namespace HolidayLights.App {
         public bool TimeSynced;                 // set from the internet at least once
         public string TimeZone = "";            // e.g. "America/New_York" when looked up
 
-        /// <summary>True while the FEZ Duino answers (the Portal is on its hotspot and it has the lights).</summary>
-        public bool DuinoLinked;
-        public int DuinoMilliamps;              // its strip's estimated current
+        /// <summary>FEZ Duinos answering the lights (on the same network, or the one whose hotspot this is).</summary>
+        public int DuinoCount;
+        public int DuinoMilliamps;              // their strips' estimated current, added up
+
+        public bool DuinoLinked => this.DuinoCount > 0;
+
+        /// <summary>How setting up a Duino went (shown on the Wi-Fi page for a while); empty when none.</summary>
+        public string SetupMessage = "";
 
         public readonly WifiConfig Config = new WifiConfig();
 
@@ -56,6 +67,9 @@ namespace HolidayLights.App {
     public class WifiNetwork {
         public readonly string Ssid;
         public readonly string Password;
+
+        /// <summary>A FEZ Duino's own hotspot: set up from the Wi-Fi page, never saved or auto-joined.</summary>
+        public bool IsDuino => LightLink.IsDuinoHotspot(this.Ssid);
 
         public WifiNetwork(string ssid, string password) {
             this.Ssid = ssid;
@@ -113,8 +127,19 @@ namespace HolidayLights.App {
             return null;
         }
 
-        /// <summary>Puts a network at the top of the saved list. Returns true when the list changed.</summary>
+        /// <summary>The network a Duino should join: the first saved one that isn't a Duino's hotspot (null if none).</summary>
+        public WifiNetwork Home {
+            get {
+                foreach (WifiNetwork n in this.Networks) {
+                    if (!n.IsDuino) return n;
+                }
+                return null;
+            }
+        }
+
+        /// <summary>Puts a network at the top of the saved list (not a Duino's hotspot). Returns true when the list changed.</summary>
         public bool Remember(string ssid, string password) {
+            if (LightLink.IsDuinoHotspot(ssid)) return false;
             var first = this.Networks.Count > 0 ? (WifiNetwork)this.Networks[0] : null;
             if (first != null && first.Ssid == ssid && first.Password == password) return false;
             var list = new ArrayList();

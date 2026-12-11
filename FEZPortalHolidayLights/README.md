@@ -89,18 +89,33 @@ clock is right before Wi-Fi is up. Until the clock has been set once, it shows `
   `utcoffset=-5` or `utcoffset=5:30`. The last time zone looked up is kept in `HolidayLights\timezone.txt`.
 - The lights don't need Wi-Fi: without it they work as before, and the clock runs from the RTC.
 
-## A second strip on a FEZ Duino
+## More strips on FEZ Duinos
 
-A FEZ Duino running [FEZDuinoHolidayLights](../FEZDuinoHolidayLights/README.md) drives its own LPD8806
-strip with the same lights as the Portal. The Duino makes a Wi-Fi hotspot called **HolidayLights**
-(password **happyholidays**). Join it on the Wi-Fi page like any network. Once the Duino answers, the
-Wi-Fi icon turns green and the Wi-Fi page says `FEZ Duino linked`. Everything you pick (effects, holiday
-themes, brightness, speed, ON / OFF, timers, the Setup page's test pattern, LED count, colour order and
-power limit) then shows on both strips, with their animations in step.
+Any number of FEZ Duinos running [FEZDuinoHolidayLights](../FEZDuinoHolidayLights/README.md) can each
+drive their own LPD8806 strip with the same lights as the Portal. The Portal and the Duinos all join your
+home Wi-Fi; the Portal broadcasts the lights there, so every Duino gets the same packet at the same moment.
+Everything you pick (effects, holiday themes, brightness, speed, ON / OFF, timers, the Setup page's test
+pattern, LED count, colour order and power limit) shows on every strip, with their animations in step.
 
-The hotspot has no internet, so while the Portal is on it the clock runs from the RTC and isn't set from
-the internet. Set it once on your home Wi-Fi first. Without a Duino, the link costs one small packet a
-second while Wi-Fi is up (`Device\DuinoLink.cs`).
+**Setting up a Duino** (once per Duino):
+
+1. Join your home Wi-Fi on the Portal first.
+2. A new Duino makes its own hotspot, **HolidayLights-** and 4 letters or digits (its id). On the Wi-Fi
+   page it shows up with **Set up**. Tap it: no password to type.
+3. The Portal joins the Duino's hotspot, gives it your home network's name and password, and goes back
+   to your home Wi-Fi (about a minute in all; the page shows how it went). The Duino keeps the home
+   network in its flash and joins it from then on, also after a power cut.
+
+Once Duinos answer, the Wi-Fi icon turns green and the Wi-Fi page says `FEZ Duino linked` or
+`3 FEZ Duinos linked`, with their strips' estimated current.
+
+- If the Duino can't join the home network (a new password, or it's out of range), it brings its hotspot
+  back after about 2 minutes. Set it up again the same way.
+- With no home network saved, tapping a Duino's hotspot just stays on it: that one Duino is linked
+  directly, as with the first version. The hotspot has no internet, so the clock runs from the RTC then.
+- Some routers block broadcasts between devices (guest networks, "client isolation" or "AP isolation").
+  If the Duinos join but never link, check that setting.
+- Without a Duino, the link costs one small packet a second while Wi-Fi is up (`Device\DuinoLink.cs`).
 
 ## Timers
 

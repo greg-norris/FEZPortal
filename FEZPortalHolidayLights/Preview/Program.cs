@@ -25,7 +25,7 @@ namespace HolidayLights.Preview {
         /// <summary>Stands in for the Portal's network thread: a scan finds three networks, joins are recorded.</summary>
         class FakeNet : INetHost {
             readonly NetState net;
-            public string Joined, JoinedPassword;
+            public string Joined, JoinedPassword, SetUp;
             public int Saves;
             public FakeNet(NetState net) { this.net = net; }
             public void ScanWifi() {
@@ -46,6 +46,7 @@ namespace HolidayLights.Preview {
                 }
             }
             public void SaveWifi() => this.Saves++;
+            public void SetUpDuino(string hotspot) => this.SetUp = hotspot;
         }
 
         static string outDir;
@@ -243,8 +244,43 @@ namespace HolidayLights.Preview {
                   !LightLink.Decode("HL1 1 1 0 0 40 50 0 160 1000 0", bad) && !LightLink.Decode("hello", bad) &&
                   LightLink.Text(new byte[] { 0x48, 0x00, 0x31 }, 3) == null && bad.Seq == 0);
             int seq, ma;
-            Check("an ack reads back", LightLink.DecodeAck(LightLink.EncodeAck(7, 1234), out seq, out ma) && seq == 7 && ma == 1234 &&
-                  !LightLink.DecodeAck(text, out seq, out ma));
+            string ackId;
+            Check("an ack reads back with the Duino's id", LightLink.DecodeAck(LightLink.EncodeAck(7, 1234, "AB12"), out seq, out ma, out ackId) &&
+                  seq == 7 && ma == 1234 && ackId == "AB12" && !LightLink.DecodeAck(text, out seq, out ma, out ackId) &&
+                  !LightLink.DecodeAck("HL1 ack 7 1234", out seq, out ma, out ackId) && !LightLink.DecodeAck("HL1 ack 7 1234 XYZ1", out seq, out ma, out ackId));
+
+            // Setting up a Duino: its hotspot, its id, and the home network handed over.
+            Check("Duino hotspots are told apart from other networks", LightLink.IsDuinoHotspot("HolidayLights-AB12") &&
+                  !LightLink.IsDuinoHotspot("HolidayLights-") && LightLink.IsDuinoHotspot("HolidayLights") && !LightLink.IsDuinoHotspot("HomeNet") &&
+                  !LightLink.IsDuinoHotspot("HolidayLightsNet") && LightLink.DuinoName("HolidayLights-AB12") == "Duino AB12" &&
+                  LightLink.DuinoName("HolidayLights") == "The Duino" &&
+                  !LightLink.IsDuinoHotspot(null) && LightLink.HotspotName("0F3C") == "HolidayLights-0F3C");
+            Check("a Duino's id is 4 hex digits from its unique id", LightLink.IdFrom(new byte[] { 1, 2, 3, 0x0F, 0x3C }) == "0F3C" &&
+                  LightLink.IdFrom(null) == "0000");
+            int wseq;
+            string wssid, wpass, wid;
+            var wifiPacket = LightLink.EncodeWifi(3, "My Home Wi-Fi \u00e9", "pa ss=word!");
+            Check("the home network reads back, spaces and accents too (" + wifiPacket + ")",
+                  LightLink.DecodeWifi(LightLink.Text(LightLink.Bytes(wifiPacket), wifiPacket.Length), out wseq, out wssid, out wpass) &&
+                  wseq == 3 && wssid == "My Home Wi-Fi \u00e9" && wpass == "pa ss=word!");
+            var longest = LightLink.EncodeWifi(99999, new string('n', 32), new string('p', 63));
+            Check("the longest name and password fit the Duino's buffer (" + longest.Length + " bytes)", longest != null && longest.Length <= 256 &&
+                  LightLink.DecodeWifi(longest, out wseq, out wssid, out wpass) && wpass.Length == 63);
+            Check("an open network (no password) reads back", LightLink.DecodeWifi(LightLink.EncodeWifi(4, "Cafe", ""), out wseq, out wssid, out wpass) &&
+                  wssid == "Cafe" && wpass == "");
+            Check("too long or empty names and passwords are refused", LightLink.EncodeWifi(1, new string('n', 33), "x") == null &&
+                  LightLink.EncodeWifi(1, "Home", new string('p', 64)) == null && LightLink.EncodeWifi(1, "", "x") == null);
+            Check("bad Wi-Fi packets are refused", !LightLink.DecodeWifi("HL1 wifi 1 4G6F 70", out wseq, out wssid, out wpass) &&
+                  !LightLink.DecodeWifi("HL1 wifi 1 486F6 70", out wseq, out wssid, out wpass) &&
+                  !LightLink.DecodeWifi("HL1 wifi 1 - 70", out wseq, out wssid, out wpass) &&
+                  !LightLink.DecodeWifi(text, out wseq, out wssid, out wpass));
+            Check("the Duino's answer to the hand-over reads back", LightLink.DecodeWifiAck(LightLink.EncodeWifiAck(3, "AB12"), out wseq, out wid) &&
+                  wseq == 3 && wid == "AB12" && !LightLink.DecodeWifiAck(LightLink.EncodeAck(3, 0, "AB12"), out wseq, out wid));
+
+            var config = new WifiConfig();
+            config.Load("ssid=HolidayLights\r\npassword=happyholidays\r\nssid2=HomeNet\r\npassword2=secret\r\n");
+            Check("the home network is the first saved one that isn't a Duino", config.Home != null && config.Home.Ssid == "HomeNet");
+            Check("a Duino's hotspot is never saved", !config.Remember("HolidayLights-CD34", "happyholidays") && config.Find("HolidayLights-CD34") == null);
 
             // The Duino: its own settings and engine, started at a different moment.
             var duino = new LightSettings();
@@ -680,19 +716,51 @@ namespace HolidayLights.Preview {
                 net.Wifi = WifiStatus.Connected;
                 net.WifiSsid = "HolidayLights";
                 net.IpAddress = "192.168.4.2";
-                net.DuinoLinked = true;
+                net.DuinoCount = 1;
                 net.DuinoMilliamps = 850;
                 net.Version++;
             }
             Run(app, engine, ref t, 100);
             Save(canvas, "wifi-duino");
             lock (net) {
+                net.WifiSsid = "HomeNet";
+                net.IpAddress = "192.168.1.40";
+                net.DuinoCount = 3;
+                net.DuinoMilliamps = 2550;
+                net.Version++;
+            }
+            Run(app, engine, ref t, 100);
+            Save(canvas, "wifi-duinos");
+            lock (net) {
                 net.Wifi = wasWifi;
                 net.WifiSsid = wasSsid;
                 net.IpAddress = wasIp;
-                net.DuinoLinked = false;
+                net.DuinoCount = 0;
                 net.Version++;
             }
+            Run(app, engine, ref t, 100);
+
+            // A Duino's hotspot in range: "Set up", and a tap hands it to the network thread (no keyboard).
+            lock (net) {
+                net.Scan = new[] { "HolidayLights-AB12" };
+                net.Version++;
+            }
+            Run(app, engine, ref t, 100);
+            Save(canvas, "wifi-duino-hotspot");
+            Tap(app, 200, 120 + 13);
+            Run(app, engine, ref t, 50);
+            Check("tapping a Duino's hotspot sets that Duino up", host.SetUp == "HolidayLights-AB12" && app.WifiMenu.ShowsStrip);
+            lock (net) {
+                net.SetupMessage = "Duino AB12 joins HomeNet in about 30 s";
+                net.Version++;
+            }
+            Run(app, engine, ref t, 100);
+            Save(canvas, "wifi-duino-setup");
+            lock (net) {
+                net.SetupMessage = "";
+                net.Version++;
+            }
+            host.ScanWifi();
             Run(app, engine, ref t, 100);
 
             // Auto-join switch: saved through the network thread.
