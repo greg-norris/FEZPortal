@@ -132,13 +132,15 @@ namespace HolidayLights.App {
         protected void DrawClock(Canvas c, int right) {
             var net = this.App.Net;
             int bars, version;
-            bool failed;
+            bool failed, duino;
             lock (net) {
                 bars = net.Bars;
                 failed = net.Wifi == WifiStatus.Failed;
+                duino = net.DuinoLinked;
                 version = net.Version;
             }
-            WifiIcon(c, right - 20, 7, bars, Theme.White, failed ? Theme.Down : Theme.TextDim);
+            // Green while the FEZ Duino has the lights too.
+            WifiIcon(c, right - 20, 7, bars, duino ? Theme.Up : Theme.White, failed ? Theme.Down : Theme.TextDim);
             var text = this.App.TimeText();
             var tr = right - 26;
             c.DrawTextRight(text, UiFont.Medium, Theme.White, tr, 7);

@@ -39,6 +39,10 @@ namespace HolidayLights.App {
         public bool TimeSynced;                 // set from the internet at least once
         public string TimeZone = "";            // e.g. "America/New_York" when looked up
 
+        /// <summary>True while the FEZ Duino answers (the Portal is on its hotspot and it has the lights).</summary>
+        public bool DuinoLinked;
+        public int DuinoMilliamps;              // its strip's estimated current
+
         public readonly WifiConfig Config = new WifiConfig();
 
         public int Version;

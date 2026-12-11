@@ -89,6 +89,19 @@ clock is right before Wi-Fi is up. Until the clock has been set once, it shows `
   `utcoffset=-5` or `utcoffset=5:30`. The last time zone looked up is kept in `HolidayLights\timezone.txt`.
 - The lights don't need Wi-Fi: without it they work as before, and the clock runs from the RTC.
 
+## A second strip on a FEZ Duino
+
+A FEZ Duino running [FEZDuinoHolidayLights](../FEZDuinoHolidayLights/README.md) drives its own LPD8806
+strip with the same lights as the Portal. The Duino makes a Wi-Fi hotspot called **HolidayLights**
+(password **happyholidays**). Join it on the Wi-Fi page like any network. Once the Duino answers, the
+Wi-Fi icon turns green and the Wi-Fi page says `FEZ Duino linked`. Everything you pick (effects, holiday
+themes, brightness, speed, ON / OFF, timers, the Setup page's test pattern, LED count, colour order and
+power limit) then shows on both strips, with their animations in step.
+
+The hotspot has no internet, so while the Portal is on it the clock runs from the RTC and isn't set from
+the internet. Set it once on your home Wi-Fi first. Without a Duino, the link costs one small packet a
+second while Wi-Fi is up (`Device\DuinoLink.cs`).
+
 ## Timers
 
 Tap the time at the top of any page to open the Timers page. There are 8 timers, two to a page (the

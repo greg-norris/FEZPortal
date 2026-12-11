@@ -202,9 +202,95 @@ namespace HolidayLights.Preview {
 
             TimerChecks(app, engine, canvas, settings, store, ref t);
             WifiChecks(app, engine, canvas, settings, net, host, store, ref t);
+            LinkChecks(settings, engine, ref t);
 
             Console.WriteLine(failures == 0 ? "All checks passed." : failures + " check(s) FAILED.");
             return failures == 0 ? 0 : 1;
+        }
+
+        /// <summary>The FEZ Duino link: packets both ways, and a second engine (the Duino's) following the Portal's.</summary>
+        static void LinkChecks(LightSettings settings, LightEngine engine, ref DateTime t) {
+            lock (settings) {
+                settings.On = true;
+                settings.Effect = LightSettings.Chase;
+                settings.Color = LightSettings.WarmWhite;
+                settings.Brightness = 70;
+                settings.Speed = 80;
+                settings.Count = 200;
+                settings.PowerLimit = 2000;
+                engine.TestPattern = false;
+                settings.Version++;
+            }
+            for (var i = 0; i < 40; i++) {
+                t = t.AddMilliseconds(30);
+                engine.Step(t);
+            }
+
+            var sent = new LinkState();
+            LightLink.Capture(settings, engine, sent);
+            sent.Seq = 7;
+            var text = LightLink.Encode(sent);
+            var bytes = LightLink.Bytes(text);
+            var got = new LinkState();
+            Check("a link packet reads back the same (" + text + ")", LightLink.Decode(LightLink.Text(bytes, bytes.Length), got) &&
+                  got.Seq == 7 && got.On && got.Effect == LightSettings.Chase && got.Color == LightSettings.WarmWhite &&
+                  got.Brightness == 70 && got.Speed == 80 && got.Order == settings.Order && got.Count == 200 &&
+                  got.PowerLimit == 2000 && !got.Test && got.PhaseMs == sent.PhaseMs && sent.PhaseMs > 0);
+            Check("a link packet fits in one small datagram", bytes.Length < 64);
+            var bad = new LinkState();
+            Check("bad packets are refused", !LightLink.Decode("HL1 1 1 999 0 40 50 0 160 1000 0 0", bad) &&
+                  !LightLink.Decode("HL1 1 1 0 0 40 50 0 0 1000 0 0", bad) && !LightLink.Decode("HL2 1 1 0 0 40 50 0 160 1000 0 0", bad) &&
+                  !LightLink.Decode("HL1 1 1 0 0 40 50 0 160 1000 0", bad) && !LightLink.Decode("hello", bad) &&
+                  LightLink.Text(new byte[] { 0x48, 0x00, 0x31 }, 3) == null && bad.Seq == 0);
+            int seq, ma;
+            Check("an ack reads back", LightLink.DecodeAck(LightLink.EncodeAck(7, 1234), out seq, out ma) && seq == 7 && ma == 1234 &&
+                  !LightLink.DecodeAck(text, out seq, out ma));
+
+            // The Duino: its own settings and engine, started at a different moment.
+            var duino = new LightSettings();
+            var duinoEngine = new LightEngine(duino);
+            var dt = t.AddMilliseconds(7);
+            for (var i = 0; i < 10; i++) {
+                dt = dt.AddMilliseconds(30);
+                duinoEngine.Step(dt);
+            }
+            LightLink.Apply(got, duino, duinoEngine);
+            Check("the Duino takes the Portal's lights", duino.On && duino.Effect == LightSettings.Chase && duino.Color == LightSettings.WarmWhite &&
+                  duino.Brightness == 70 && duino.Speed == 80 && duino.Count == 200 && duino.PowerLimit == 2000);
+
+            // Both run on, the Portal sending once a second; the phases should end up together.
+            var duinoT = dt;
+            for (var step = 0; step < 200; step++) {
+                t = t.AddMilliseconds(30);
+                engine.Step(t);
+                duinoT = duinoT.AddMilliseconds(31);   // the Duino's clock runs a little fast
+                duinoEngine.Step(duinoT);
+                if (step % 33 == 0) {
+                    LightLink.Capture(settings, engine, sent);
+                    LightLink.Decode(LightLink.Encode(sent), got);
+                    LightLink.Apply(got, duino, duinoEngine);
+                }
+            }
+            var gap = Math.Abs(engine.Phase - duinoEngine.Phase);
+            Check("the Duino's animation keeps up with the Portal's (" + gap.ToString("F3") + " s apart)", gap < 0.15);
+
+            // A big difference (e.g. the Duino just powered up) is fixed in one frame, not drifted out.
+            var late = new LightEngine(new LightSettings());
+            var lateT = t;
+            late.Step(lateT);
+            late.SyncPhase(engine.Phase);
+            lateT = lateT.AddMilliseconds(30);
+            late.Step(lateT);
+            var jump = Math.Abs(engine.Phase - late.Phase);
+            Check("a newly linked Duino jumps straight to the Portal's phase (" + jump.ToString("F3") + " s apart)", engine.Phase > 1 && jump < 0.1);
+
+            // The Setup page's test pattern shows on the Duino too.
+            lock (settings) engine.TestPattern = true;
+            LightLink.Capture(settings, engine, sent);
+            LightLink.Decode(LightLink.Encode(sent), got);
+            LightLink.Apply(got, duino, duinoEngine);
+            Check("the test pattern goes to the Duino", duinoEngine.TestPattern);
+            lock (settings) engine.TestPattern = false;
         }
 
         /// <summary>The Holidays button, the Holidays page and every holiday's themes.</summary>
@@ -583,6 +669,31 @@ namespace HolidayLights.Preview {
             Check("the 24-hour switch changes the bar's time", settings.Use24Hour && app.TimeText().StartsWith("18:"));
             Check("the 24-hour clock is saved in lights.txt", settings.ToText().IndexOf("clock=24") >= 0);
             Save(canvas, "wifi-24h");
+
+            // On the FEZ Duino's hotspot, with the Duino answering: green icon, and a note on the page.
+            WifiStatus wasWifi;
+            string wasSsid, wasIp;
+            lock (net) {
+                wasWifi = net.Wifi;
+                wasSsid = net.WifiSsid;
+                wasIp = net.IpAddress;
+                net.Wifi = WifiStatus.Connected;
+                net.WifiSsid = "HolidayLights";
+                net.IpAddress = "192.168.4.2";
+                net.DuinoLinked = true;
+                net.DuinoMilliamps = 850;
+                net.Version++;
+            }
+            Run(app, engine, ref t, 100);
+            Save(canvas, "wifi-duino");
+            lock (net) {
+                net.Wifi = wasWifi;
+                net.WifiSsid = wasSsid;
+                net.IpAddress = wasIp;
+                net.DuinoLinked = false;
+                net.Version++;
+            }
+            Run(app, engine, ref t, 100);
 
             // Auto-join switch: saved through the network thread.
             var saves = host.Saves;

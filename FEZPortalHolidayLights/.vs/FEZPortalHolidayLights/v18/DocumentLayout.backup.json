@@ -3,7 +3,15 @@
   "WorkspaceRootPath": "D:\\Repos\\FEZPortal\\FEZPortalHolidayLights\\",
   "Documents": [
     {
-      "AbsoluteMoniker": "D:0:0:{5F4203D8-F1C2-4836-8E70-CFA6A8C6E9E2}|FEZPortalHolidayLights.csproj|d:\\repos\\fezportal\\fezportalholidaylights\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "AbsoluteMoniker": "D:0:0:{5F4203D8-F1C2-4836-8E70-CFA6A8C6E9E2}|FEZPortalHolidayLights.csproj|D:\\Repos\\FEZPortal\\FEZPortalHolidayLights\\sdcard\\holidaylights\\wifi.txt||{8B382828-6202-11D1-8870-0000F87579D2}",
+      "RelativeMoniker": "D:0:0:{5F4203D8-F1C2-4836-8E70-CFA6A8C6E9E2}|FEZPortalHolidayLights.csproj|solutionrelative:sdcard\\holidaylights\\wifi.txt||{8B382828-6202-11D1-8870-0000F87579D2}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{5F4203D8-F1C2-4836-8E70-CFA6A8C6E9E2}|FEZPortalHolidayLights.csproj|D:\\Repos\\FEZPortal\\FEZPortalHolidayLights\\app\\wifipage.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{5F4203D8-F1C2-4836-8E70-CFA6A8C6E9E2}|FEZPortalHolidayLights.csproj|solutionrelative:app\\wifipage.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{5F4203D8-F1C2-4836-8E70-CFA6A8C6E9E2}|FEZPortalHolidayLights.csproj|D:\\Repos\\FEZPortal\\FEZPortalHolidayLights\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{5F4203D8-F1C2-4836-8E70-CFA6A8C6E9E2}|FEZPortalHolidayLights.csproj|solutionrelative:program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     }
   ],
@@ -35,15 +43,44 @@
             {
               "$type": "Document",
               "DocumentIndex": 0,
+              "Title": "wifi.txt",
+              "DocumentMoniker": "D:\\Repos\\FEZPortal\\FEZPortalHolidayLights\\SdCard\\HolidayLights\\wifi.txt",
+              "RelativeDocumentMoniker": "SdCard\\HolidayLights\\wifi.txt",
+              "ToolTip": "D:\\Repos\\FEZPortal\\FEZPortalHolidayLights\\SdCard\\HolidayLights\\wifi.txt",
+              "RelativeToolTip": "SdCard\\HolidayLights\\wifi.txt",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003109|",
+              "WhenOpened": "2026-12-10T11:47:13.601Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "WifiPage.cs",
+              "DocumentMoniker": "D:\\Repos\\FEZPortal\\FEZPortalHolidayLights\\App\\WifiPage.cs",
+              "RelativeDocumentMoniker": "App\\WifiPage.cs",
+              "ToolTip": "D:\\Repos\\FEZPortal\\FEZPortalHolidayLights\\App\\WifiPage.cs",
+              "RelativeToolTip": "App\\WifiPage.cs",
+              "ViewState": "AgIAAOAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-09T15:09:12.052Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
               "Title": "Program.cs",
               "DocumentMoniker": "D:\\Repos\\FEZPortal\\FEZPortalHolidayLights\\Program.cs",
               "RelativeDocumentMoniker": "Program.cs",
               "ToolTip": "D:\\Repos\\FEZPortal\\FEZPortalHolidayLights\\Program.cs",
               "RelativeToolTip": "Program.cs",
-              "ViewState": "AgIAAAYAAAAAAAAAAAAAAAoAAAAbAAAAAAAAAA==",
+              "ViewState": "AgIAAHIAAAAAAAAAAAAAADwAAAAiAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-18T17:57:02.555Z",
-              "EditorCaption": ""
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
             }
           ]
         },

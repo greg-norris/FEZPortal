@@ -72,12 +72,14 @@
     <Compile Include="Lights\Holidays.cs" />
     <Compile Include="Lights\StripOutput.cs" />
     <Compile Include="Lights\LightEngine.cs" />
+    <Compile Include="Lights\LightLink.cs" />
     <Compile Include="Device\LedStrip.cs" />
     <Compile Include="Device\TouchInput.cs" />
     <Compile Include="Device\Storage.cs" />
     <Compile Include="Device\Wifi.cs" />
     <Compile Include="Device\TimeSync.cs" />
     <Compile Include="Device\NetService.cs" />
+    <Compile Include="Device\DuinoLink.cs" />
     <Compile Include="Ui\Canvas.Device.cs" />
     <Compile Include="Ui\Canvas.Shapes.cs" />
     <Compile Include="Ui\Theme.cs" />

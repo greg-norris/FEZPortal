@@ -102,7 +102,8 @@ namespace HolidayLights.App {
             string title, detail;
             if (s.Wifi == WifiStatus.Connected) {
                 title = s.WifiSsid;
-                detail = "Connected";
+                // On the FEZ Duino's hotspot the link matters more than the signal.
+                detail = s.DuinoLinked ? "FEZ Duino linked - its strip about " + Amps(s.DuinoMilliamps) : "Connected";
                 if (s.IpAddress.Length > 0) detail += " - " + s.IpAddress;
                 if (s.SignalStrength != 0) detail += " - " + SignalWord(s.SignalStrength) + " signal";
             }

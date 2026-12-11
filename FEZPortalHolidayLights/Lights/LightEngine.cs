@@ -21,6 +21,11 @@ namespace HolidayLights.Lights {
         int stillVersion = -1;          // settings version of the still frame now in Buffer (-1 = none)
         int shownCount;
 
+        // Lining the animation up with another board's (the FEZ Duino follows the Portal), under lock(this).
+        double lastPhase;               // the phase of the last frame
+        double phaseOffset;             // how far behind the other board this one was
+        bool phaseSync;
+
         int count;                      // LEDs the effects light
         int sendCount;                  // LEDs sent: the most the count has been since start-up
 
@@ -92,6 +97,17 @@ namespace HolidayLights.Lights {
             dt *= this.rate;
             this.phase += dt;
             if (this.phase > 1e7) this.phase = 0;
+            lock (this) {
+                if (this.phaseSync) {
+                    // A big difference (just linked, or the effect restarted) is fixed at once; small
+                    // drift is taken up halfway each time, so it never shows as a jump.
+                    var offset = this.phaseOffset;
+                    this.phase += offset > 0.5 || offset < -0.5 ? offset : offset / 2;
+                    if (this.phase < 0) this.phase = 0;
+                    this.phaseSync = false;
+                }
+                this.lastPhase = this.phase;
+            }
 
             if (count != this.count) {
                 // LEDs past a shorter strip are sent as off from now on.
@@ -124,6 +140,22 @@ namespace HolidayLights.Lights {
                 this.WantedMilliamps = wanted;
             }
             return true;
+        }
+
+        /// <summary>The animation's phase (seconds, scaled by the speed) at the last frame.</summary>
+        public double Phase {
+            get { lock (this) return this.lastPhase; }
+        }
+
+        /// <summary>
+        /// Moves the animation to another board's phase, from the next frame on. Any thread may call it.
+        /// The offset is measured against this board's last frame, as the other board's phase was.
+        /// </summary>
+        public void SyncPhase(double phase) {
+            lock (this) {
+                this.phaseOffset = phase - this.lastPhase;
+                this.phaseSync = true;
+            }
         }
 
         /// <summary>Copies the last frame (full-strength colours) for drawing on the screen; returns its LED count.</summary>

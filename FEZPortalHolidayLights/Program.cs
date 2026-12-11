@@ -72,6 +72,9 @@ namespace HolidayLights {
             var app = new LightsApp(settings, engine, new SdStore(storage), net, netService, canvas);
             netService.Start();
 
+            // A FEZ Duino with its own strip follows these lights once the Portal joins its hotspot.
+            new DuinoLink(settings, engine, net).Start();
+
             TouchInput touch = null;
             try {
                 touch = new TouchInput(UpsideDown);
